@@ -10,7 +10,7 @@
 **Who we are:** A software studio that turns manual, messy business operations into simple digital systems — websites, management systems, mobile & desktop apps.
 
 **One-line promise (Arabic, for page/bio):**
-> **Fix Flow Tech — بنحوّل شغلك اليدوي لنظام ذكي يوفّر وقتك وفلوسك.**
+> **FixFlow Tech — بنحوّل شغلك اليدوي لنظام ذكي يوفّر وقتك وفلوسك.**
 > مواقع • أنظمة إدارة • تطبيقات موبايل وديسكتوب
 
 **English:** *We fix your business flow with custom web, mobile & management systems.*
@@ -59,7 +59,7 @@ Generalist pages ("we do everything") get ignored. We keep "web/mobile/desktop" 
 Landing $300–600 · Website $900–2,500 · Custom web app from $3,000 · Monthly support $50–200.
 
 ### 🎯 "Founding Client" offer (to close client #1 fast)
-- **35–40% off** setup for the first 3 clients
+- **40% off** setup for the first 5 founding clients
 - In exchange: written/video testimonial + permission to publish as a case study
 - 1 month free support
 - Payment: 50% upfront, 50% on delivery (never start with 0 upfront)
@@ -121,7 +121,7 @@ Track daily in a simple sheet: date · lead · niche · channel · status · nex
 
 > ⚠️ I could not open the page directly (Facebook requires login and the page is new / not indexed). Send screenshots or paste the About text + recent posts and the Social Media thread will do a full audit.
 
-- [ ] Name: **Fix Flow Tech** · username **@fixflowtech** (so link is facebook.com/fixflowtech, not profile.php?id=…)
+- [ ] Name: **FixFlow Tech** · username **@fixflowtech** (so link is facebook.com/fixflowtech, not profile.php?id=…)
 - [ ] Category: *Software Company* / *Information Technology Company*
 - [ ] Profile picture: clean logo, readable at small size
 - [ ] Cover: value promise in Arabic + services + WhatsApp number
