@@ -20,6 +20,7 @@ import {
   createActivationCodesBatchSchema,
   createAttendanceSessionSchema,
   createExamSchema,
+  isValidUuid,
   type PaymentMethod,
   type PaymentRecordDTO,
   type RevenueSeriesPointDTO,
@@ -92,7 +93,7 @@ export function createTeacherRouter(db: DatabaseInstance): Router {
         (r) => r.status === 'present' || r.status === 'late',
       ).length;
       const attendanceRatePct =
-        allAttendance.length > 0 ? Math.round((attendedCount / allAttendance.length) * 100) : 100;
+        allAttendance.length > 0 ? Math.round((attendedCount / allAttendance.length) * 100) : 0;
       const unusedCodesCount = allCodes.filter((c) => c.status === 'unused').length;
 
       const kpis: TeacherKpisDTO = {
@@ -103,14 +104,15 @@ export function createTeacherRouter(db: DatabaseInstance): Router {
         unusedCodesCount,
       };
 
-      // Build 14-day revenue & enrollments time series
+      // Build 14-day revenue & enrollments time series (consistent UTC calendar buckets)
       const buckets = new Map<string, RevenueSeriesPointDTO>();
       const today = new Date();
       for (let i = 13; i >= 0; i--) {
-        const d = new Date(today);
-        d.setDate(today.getDate() - i);
+        const d = new Date(
+          Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - i),
+        );
         const iso = d.toISOString().slice(0, 10);
-        const label = `${d.getDate()}/${d.getMonth() + 1}`;
+        const label = `${d.getUTCDate()}/${d.getUTCMonth() + 1}`;
         buckets.set(iso, { label, date: iso, revenueEgp: 0, enrollments: 0 });
       }
 
@@ -286,15 +288,24 @@ export function createTeacherRouter(db: DatabaseInstance): Router {
       const codePrefix = (prefix ?? 'PHY').toUpperCase();
       const label = batchLabel ?? `دفعة ${new Date().toISOString().slice(0, 10)}`;
 
-      const values = Array.from({ length: count }, () => ({
-        tenantId,
-        courseId: course.id,
-        code: `${codePrefix}-${randomCodeSegment(4)}-${randomCodeSegment(4)}`,
-        batchLabel: label,
-        status: 'unused',
-      }));
-
-      const inserted = await db.insert(activationCodes).values(values).returning();
+      let inserted: Array<typeof activationCodes.$inferSelect> = [];
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const values = Array.from({ length: count }, () => ({
+          tenantId,
+          courseId: course.id,
+          code: `${codePrefix}-${randomCodeSegment(4)}-${randomCodeSegment(4)}`,
+          batchLabel: label,
+          status: 'unused',
+        }));
+        try {
+          inserted = await db.insert(activationCodes).values(values).returning();
+          break;
+        } catch (err) {
+          const pgErr = err as { code?: string };
+          if (pgErr.code === '23505' && attempt < 4) continue;
+          throw err;
+        }
+      }
 
       res.status(201).json({
         codes: inserted.map((c) => ({
@@ -454,6 +465,11 @@ export function createTeacherRouter(db: DatabaseInstance): Router {
     '/attendance',
     asyncHandler(async (req, res) => {
       const { tenantId } = req.auth!;
+      const sessionIdFilter = queryStr(req.query.sessionId);
+      if (sessionIdFilter && !isValidUuid(sessionIdFilter)) {
+        res.status(400).json({ error: 'معرف الحصة غير صالح' });
+        return;
+      }
 
       const [sessions, records, allStudents] = await Promise.all([
         db
@@ -473,6 +489,9 @@ export function createTeacherRouter(db: DatabaseInstance): Router {
       ]);
 
       const studentMap = new Map(allStudents.map((s) => [s.id, s]));
+      const visibleRecords = sessionIdFilter
+        ? records.filter((r) => r.sessionId === sessionIdFilter)
+        : records.slice(0, 500);
 
       res.json({
         sessions: sessions.map((s) => {
@@ -489,7 +508,7 @@ export function createTeacherRouter(db: DatabaseInstance): Router {
             totalStudents: allStudents.length,
           };
         }),
-        records: records.slice(0, 60).map((r) => {
+        records: visibleRecords.map((r) => {
           const st = studentMap.get(r.studentId);
           return {
             id: r.id,
@@ -581,11 +600,13 @@ export function createTeacherRouter(db: DatabaseInstance): Router {
         .limit(1);
 
       let record: typeof attendanceRecords.$inferSelect;
+      let isUpdate = false;
       if (existing) {
+        isUpdate = true;
         const [updated] = await db
           .update(attendanceRecords)
           .set({ status, method, scannedAt: new Date() })
-          .where(eq(attendanceRecords.id, existing.id))
+          .where(and(eq(attendanceRecords.id, existing.id), eq(attendanceRecords.tenantId, tenantId)))
           .returning();
         record = updated;
       } else {
@@ -602,8 +623,11 @@ export function createTeacherRouter(db: DatabaseInstance): Router {
         record = inserted;
       }
 
-      res.status(201).json({
-        message: `تم تسجيل حضور ${student.name} (${student.studentCode}) بنجاح`,
+      res.status(isUpdate ? 200 : 201).json({
+        updated: isUpdate,
+        message: isUpdate
+          ? `تم تحديث حضور ${student.name} (${student.studentCode}) — مسجّل مسبقاً`
+          : `تم تسجيل حضور ${student.name} (${student.studentCode}) بنجاح`,
         record: {
           id: record.id,
           sessionId: record.sessionId,

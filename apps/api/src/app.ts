@@ -18,11 +18,28 @@ export interface CreateAppOptions {
 export function createApp(options: CreateAppOptions): Express {
   const app = express();
   const providers = options.providers ?? createDefaultProviders();
-  const allowedOrigin = process.env.CORS_ORIGIN ?? 'http://localhost:3000';
+  const rawOrigins = (process.env.CORS_ORIGIN ?? 'http://localhost:3000')
+    .split(',')
+    .map((o) => o.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
 
   app.use(
     cors({
-      origin: allowedOrigin,
+      origin(origin, callback) {
+        if (!origin) {
+          callback(null, true);
+          return;
+        }
+        const normalized = origin.replace(/\/+$/, '');
+        const allowed = rawOrigins.some((pattern) => {
+          if (pattern === '*') return true;
+          if (pattern.startsWith('*.')) {
+            return normalized.endsWith(pattern.slice(1));
+          }
+          return normalized === pattern;
+        });
+        callback(null, allowed);
+      },
       credentials: true,
     }),
   );
@@ -49,6 +66,11 @@ export function createApp(options: CreateAppOptions): Express {
   });
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const maybeErr = err as { status?: number; type?: string };
+    if (err instanceof SyntaxError && (maybeErr.status === 400 || maybeErr.type === 'entity.parse.failed')) {
+      res.status(400).json({ error: 'تنسيق البيانات المرسلة (JSON) غير صالح' });
+      return;
+    }
     console.error('[api:error]', err);
     res.status(500).json({ error: 'حدث خطأ داخلي في الخادم' });
   });

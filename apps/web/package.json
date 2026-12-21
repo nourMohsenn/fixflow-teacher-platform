@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3000",
-    "build": "next build",
+    "build": "node -e \"const fs=require('fs'),cp=require('child_process');if(!fs.existsSync('../../packages/shared/dist/index.js')){cp.execSync('npm run build',{cwd:'../../packages/shared',stdio:'inherit'});}\" && next build",
     "start": "next start -p 3000",
     "typecheck": "tsc --noEmit"
   },

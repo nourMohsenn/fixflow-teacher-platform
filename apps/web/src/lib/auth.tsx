@@ -8,7 +8,7 @@ interface AuthContextValue {
   user: AuthUserDTO | null;
   tenant: TenantDTO | null;
   loading: boolean;
-  demoLogin: (role: UserRole) => Promise<AuthSessionResponse>;
+  demoLogin: (role: UserRole, tenantSlug?: string) => Promise<AuthSessionResponse>;
   login: (phone: string, password: string, tenantSlug?: string) => Promise<AuthSessionResponse>;
   logout: () => Promise<void>;
   refresh: () => Promise<void>;
@@ -46,10 +46,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void refresh();
   }, [refresh]);
 
-  const demoLogin = useCallback(async (role: UserRole) => {
+  const demoLogin = useCallback(async (role: UserRole, tenantSlug = 'ahmed-samir') => {
     const data = await apiFetch<AuthSessionResponse>('/api/auth/demo-login', {
       method: 'POST',
-      body: JSON.stringify({ role, tenantSlug: 'ahmed-samir' }),
+      body: JSON.stringify({ role, tenantSlug }),
     });
     setStoredToken(data.token);
     setUser(data.user);

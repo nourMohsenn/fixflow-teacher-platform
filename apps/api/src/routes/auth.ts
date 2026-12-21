@@ -127,6 +127,10 @@ export function createAuthRouter(db: DatabaseInstance): Router {
   router.post(
     '/demo-login',
     asyncHandler(async (req, res) => {
+      if (process.env.ENABLE_DEMO_LOGIN === 'false') {
+        res.status(403).json({ error: 'الدخول التجريبي معطّل في وضع الإنتاج' });
+        return;
+      }
       const parsed = demoLoginSchema.safeParse(req.body);
       if (!parsed.success) {
         res.status(400).json({ error: 'نوع الحساب التجريبي غير صالح' });
@@ -208,20 +212,35 @@ export function createAuthRouter(db: DatabaseInstance): Router {
       }
 
       const passwordHash = await bcrypt.hash(password, 10);
-      const studentCode = `STU-${Math.floor(2000 + Math.random() * 7999)}`;
+      let created: typeof users.$inferSelect | null = null;
+      for (let attempt = 0; attempt < 6; attempt++) {
+        const studentCode = `STU-${Math.floor(2000 + Math.random() * 89999)}`;
+        try {
+          const [row] = await db
+            .insert(users)
+            .values({
+              tenantId: tenant.id,
+              role: 'student',
+              name,
+              phone,
+              passwordHash,
+              studentCode,
+              grade,
+            })
+            .returning();
+          created = row;
+          break;
+        } catch (err) {
+          const pgErr = err as { code?: string };
+          if (pgErr.code === '23505' && attempt < 5) continue;
+          throw err;
+        }
+      }
 
-      const [created] = await db
-        .insert(users)
-        .values({
-          tenantId: tenant.id,
-          role: 'student',
-          name,
-          phone,
-          passwordHash,
-          studentCode,
-          grade,
-        })
-        .returning();
+      if (!created) {
+        res.status(500).json({ error: 'تعذر إنشاء كود الطالب، يرجى المحاولة مرة أخرى' });
+        return;
+      }
 
       const token = signAuthToken({
         userId: created.id,

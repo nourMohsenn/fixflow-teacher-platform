@@ -16,6 +16,7 @@ import {
   type DatabaseInstance,
 } from '@fixflow/db';
 import {
+  isValidUuid,
   mockPaymentSchema,
   redeemCodeSchema,
   submitExamSchema,
@@ -154,7 +155,7 @@ export function createStudentRouter(db: DatabaseInstance, providers: AppProvider
       const late = studentAttendance.filter((r) => r.status === 'late').length;
       const absent = studentAttendance.filter((r) => r.status === 'absent').length;
       const total = studentAttendance.length;
-      const ratePct = total > 0 ? Math.round(((present + late) / total) * 100) : 100;
+      const ratePct = total > 0 ? Math.round(((present + late) / total) * 100) : 0;
 
       res.json({
         student: toUserDTO(student),
@@ -183,11 +184,21 @@ export function createStudentRouter(db: DatabaseInstance, providers: AppProvider
     asyncHandler(async (req, res) => {
       const { userId, tenantId } = req.auth!;
       const courseId = paramStr(req.params.courseId);
+      if (!isValidUuid(courseId)) {
+        res.status(400).json({ error: 'معرف الكورس غير صالح' });
+        return;
+      }
 
       const [course] = await db
         .select()
         .from(courses)
-        .where(and(eq(courses.id, courseId), eq(courses.tenantId, tenantId)))
+        .where(
+          and(
+            eq(courses.id, courseId),
+            eq(courses.tenantId, tenantId),
+            eq(courses.published, true),
+          ),
+        )
         .limit(1);
 
       if (!course) {
@@ -365,60 +376,82 @@ export function createStudentRouter(db: DatabaseInstance, providers: AppProvider
       const [course] = await db
         .select()
         .from(courses)
-        .where(and(eq(courses.id, codeRow.courseId), eq(courses.tenantId, tenantId)))
+        .where(
+          and(
+            eq(courses.id, codeRow.courseId),
+            eq(courses.tenantId, tenantId),
+            eq(courses.published, true),
+          ),
+        )
         .limit(1);
 
       if (!course) {
-        res.status(404).json({ error: 'الكورس المرتبط بالكود غير موجود' });
+        res.status(404).json({ error: 'الكورس المرتبط بالكود غير موجود أو غير متاح' });
         return;
       }
 
-      // Atomically mark unused -> used to guard against race / double-redemption
-      const updatedCodes = await db
-        .update(activationCodes)
-        .set({
-          status: 'used',
-          redeemedByStudentId: userId,
-          redeemedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(activationCodes.id, codeRow.id),
-            eq(activationCodes.tenantId, tenantId),
-            eq(activationCodes.status, 'unused'),
-          ),
-        )
-        .returning();
+      // Atomic transaction: mark unused -> used + upsert enrollment (handles revoked reactivation) + record payment
+      const txResult = await db.transaction(async (tx) => {
+        const updatedCodes = await tx
+          .update(activationCodes)
+          .set({
+            status: 'used',
+            redeemedByStudentId: userId,
+            redeemedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(activationCodes.id, codeRow.id),
+              eq(activationCodes.tenantId, tenantId),
+              eq(activationCodes.status, 'unused'),
+            ),
+          )
+          .returning();
 
-      if (updatedCodes.length === 0) {
+        if (updatedCodes.length === 0) {
+          return null;
+        }
+
+        const [enrollment] = await tx
+          .insert(enrollments)
+          .values({
+            tenantId,
+            studentId: userId,
+            courseId: course.id,
+            source: 'activation_code',
+            status: 'active',
+          })
+          .onConflictDoUpdate({
+            target: [enrollments.tenantId, enrollments.studentId, enrollments.courseId],
+            set: {
+              status: 'active',
+              source: 'activation_code',
+              enrolledAt: new Date(),
+            },
+          })
+          .returning();
+
+        await tx.insert(payments).values({
+          tenantId,
+          studentId: userId,
+          courseId: course.id,
+          amountEgp: course.priceEgp,
+          method: 'activation_code',
+          reference: codeRow.code,
+          status: 'paid',
+        });
+
+        return enrollment;
+      });
+
+      if (!txResult) {
         res.status(409).json({ error: 'تم استخدام هذا الكود مسبقاً' });
         return;
       }
 
-      const [enrollment] = await db
-        .insert(enrollments)
-        .values({
-          tenantId,
-          studentId: userId,
-          courseId: course.id,
-          source: 'activation_code',
-          status: 'active',
-        })
-        .returning();
-
-      await db.insert(payments).values({
-        tenantId,
-        studentId: userId,
-        courseId: course.id,
-        amountEgp: course.priceEgp,
-        method: 'activation_code',
-        reference: codeRow.code,
-        status: 'paid',
-      });
-
       res.status(201).json({
         message: `تم تفعيل كورس "${course.title}" بنجاح!`,
-        enrollment,
+        enrollment: txResult,
         course: {
           id: course.id,
           title: course.title,
@@ -442,11 +475,17 @@ export function createStudentRouter(db: DatabaseInstance, providers: AppProvider
       const [course] = await db
         .select()
         .from(courses)
-        .where(and(eq(courses.id, courseId), eq(courses.tenantId, tenantId)))
+        .where(
+          and(
+            eq(courses.id, courseId),
+            eq(courses.tenantId, tenantId),
+            eq(courses.published, true),
+          ),
+        )
         .limit(1);
 
       if (!course) {
-        res.status(404).json({ error: 'الكورس غير موجود' });
+        res.status(404).json({ error: 'الكورس غير موجود أو غير متاح' });
         return;
       }
 
@@ -481,34 +520,68 @@ export function createStudentRouter(db: DatabaseInstance, providers: AppProvider
         return;
       }
 
-      const [payment] = await db
-        .insert(payments)
-        .values({
-          tenantId,
-          studentId: userId,
-          courseId: course.id,
-          amountEgp: course.priceEgp,
-          method,
-          reference: charge.reference,
-          status: 'paid',
-        })
-        .returning();
+      const txPay = await db.transaction(async (tx) => {
+        const [alreadyActive] = await tx
+          .select()
+          .from(enrollments)
+          .where(
+            and(
+              eq(enrollments.tenantId, tenantId),
+              eq(enrollments.studentId, userId),
+              eq(enrollments.courseId, course.id),
+              eq(enrollments.status, 'active'),
+            ),
+          )
+          .limit(1);
 
-      const [enrollment] = await db
-        .insert(enrollments)
-        .values({
-          tenantId,
-          studentId: userId,
-          courseId: course.id,
-          source: 'payment',
-          status: 'active',
-        })
-        .returning();
+        if (alreadyActive) {
+          return null;
+        }
+
+        const [enrollment] = await tx
+          .insert(enrollments)
+          .values({
+            tenantId,
+            studentId: userId,
+            courseId: course.id,
+            source: 'payment',
+            status: 'active',
+          })
+          .onConflictDoUpdate({
+            target: [enrollments.tenantId, enrollments.studentId, enrollments.courseId],
+            set: {
+              status: 'active',
+              source: 'payment',
+              enrolledAt: new Date(),
+            },
+          })
+          .returning();
+
+        const [payment] = await tx
+          .insert(payments)
+          .values({
+            tenantId,
+            studentId: userId,
+            courseId: course.id,
+            amountEgp: course.priceEgp,
+            method,
+            reference: charge.reference,
+            status: 'paid',
+          })
+          .returning();
+
+        return { payment, enrollment };
+      });
+
+      if (!txPay) {
+        res.status(409).json({ error: 'أنت مشترك بالفعل في هذا الكورس' });
+        return;
+      }
 
       res.status(201).json({
         message: `تم الدفع وتفعيل كورس "${course.title}" بنجاح!`,
-        payment,
-        enrollment,
+        payment: txPay.payment,
+        enrollment: txPay.enrollment,
         course: { id: course.id, title: course.title, priceEgp: course.priceEgp },
       });
     }),
@@ -519,6 +592,10 @@ export function createStudentRouter(db: DatabaseInstance, providers: AppProvider
     asyncHandler(async (req, res) => {
       const { userId, tenantId } = req.auth!;
       const examId = paramStr(req.params.examId);
+      if (!isValidUuid(examId)) {
+        res.status(400).json({ error: 'معرف الامتحان غير صالح' });
+        return;
+      }
 
       const [exam] = await db
         .select()
@@ -606,6 +683,10 @@ export function createStudentRouter(db: DatabaseInstance, providers: AppProvider
     asyncHandler(async (req, res) => {
       const { userId, tenantId } = req.auth!;
       const examId = paramStr(req.params.examId);
+      if (!isValidUuid(examId)) {
+        res.status(400).json({ error: 'معرف الامتحان غير صالح' });
+        return;
+      }
 
       const parsed = submitExamSchema.safeParse(req.body);
       if (!parsed.success) {

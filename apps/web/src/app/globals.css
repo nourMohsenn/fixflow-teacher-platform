@@ -2,32 +2,175 @@
 @tailwind components;
 @tailwind utilities;
 
+:root,
+[data-theme='dark'] {
+  /* Midnight Study Velvet — Anti-halation Eye-Safe Dark Palette (RGB channels for Tailwind alpha support) */
+  --bg-canvas: 18 20 28;        /* #12141c */
+  --bg-surface-1: 26 29 39;     /* #1a1d27 */
+  --bg-surface-2: 35 39 52;     /* #232734 */
+  --bg-elevated: 43 48 64;      /* #2b3040 */
+  --border-subtle: 46 51 68;    /* #2e3344 */
+  --border-strong: 65 72 94;    /* #41485e */
+
+  --text-primary: 234 231 225;  /* #eae7e1 — warm parchment off-white */
+  --text-secondary: 163 168 184;/* #a3a8b8 */
+  --text-muted: 124 130 150;    /* #7c8296 */
+
+  --brand-indigo: 129 140 248;       /* #818cf8 */
+  --brand-indigo-solid: 99 102 241;  /* #6366f1 */
+  --brand-indigo-fg: 16 18 26;       /* #10121a */
+  --brand-indigo-soft: rgba(129, 140, 248, 0.16);
+
+  --action-emerald: 52 211 153;      /* #34d399 */
+  --action-emerald-solid: 52 211 153;/* #34d399 */
+  --action-emerald-fg: 11 19 24;     /* #0b1318 */
+  --action-emerald-soft: rgba(52, 211, 153, 0.15);
+
+  --prestige-gold: 229 169 60;       /* #e5a93c */
+  --prestige-gold-soft: rgba(229, 169, 60, 0.16);
+
+  --danger: 248 113 113;             /* #f87171 */
+  --danger-soft: rgba(248, 113, 113, 0.15);
+
+  --shadow-card: 0 12px 32px rgba(0, 0, 0, 0.28);
+}
+
+[data-theme='light'] {
+  /* Warm Academic Paper — Glare-Free Daylight Palette */
+  --bg-canvas: 245 244 239;     /* #f5f4ef */
+  --bg-surface-1: 255 255 255;  /* #ffffff */
+  --bg-surface-2: 236 234 226;  /* #eceae2 */
+  --bg-elevated: 226 223 213;   /* #e2dfd5 */
+  --border-subtle: 226 223 215; /* #e2dfd7 */
+  --border-strong: 203 199 186; /* #cbc7ba */
+
+  --text-primary: 24 27 37;     /* #181b25 — charcoal book ink */
+  --text-secondary: 87 93 110;  /* #575d6e */
+  --text-muted: 114 120 138;    /* #72788a */
+
+  --brand-indigo: 67 56 202;         /* #4338ca */
+  --brand-indigo-solid: 67 56 202;   /* #4338ca */
+  --brand-indigo-fg: 255 255 255;    /* #ffffff */
+  --brand-indigo-soft: #eef2ff;
+
+  --action-emerald: 5 150 105;       /* #059669 */
+  --action-emerald-solid: 5 150 105; /* #059669 */
+  --action-emerald-fg: 255 255 255;  /* #ffffff */
+  --action-emerald-soft: #ecfdf5;
+
+  --prestige-gold: 180 83 9;         /* #b45309 */
+  --prestige-gold-soft: #fef3c7;
+
+  --danger: 220 38 38;               /* #dc2626 */
+  --danger-soft: #fef2f2;
+
+  --shadow-card: 0 8px 24px rgba(24, 27, 37, 0.06);
+}
+
 @layer base {
   html {
-    background-color: #060b16;
-    color: #f1f5f9;
+    background-color: rgb(var(--bg-canvas));
+    color: rgb(var(--text-primary));
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
   body {
     min-height: 100vh;
+    background-color: rgb(var(--bg-canvas));
+    color: rgb(var(--text-primary));
+    line-height: 1.65;
+  }
+
+  [data-theme='dark'] body {
     background-image:
-      radial-gradient(circle at 15% 10%, rgba(34, 211, 238, 0.1), transparent 36%),
-      radial-gradient(circle at 85% 0%, rgba(59, 130, 246, 0.12), transparent 40%);
+      radial-gradient(circle at 86% 8%, rgba(129, 140, 248, 0.09), transparent 36%),
+      radial-gradient(circle at 12% 14%, rgba(52, 211, 153, 0.07), transparent 40%);
+  }
+
+  [data-theme='light'] body {
+    background-image:
+      radial-gradient(circle at 86% 8%, rgba(67, 56, 202, 0.05), transparent 36%),
+      radial-gradient(circle at 12% 14%, rgba(5, 150, 105, 0.04), transparent 40%);
   }
 }
 
-.glass-card {
-  background: rgba(17, 27, 46, 0.78);
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  backdrop-filter: blur(12px);
+.surface-card {
+  background-color: rgb(var(--bg-surface-1));
+  border: 1px solid rgb(var(--border-subtle));
+  box-shadow: var(--shadow-card);
+}
+
+.surface-subtle {
+  background-color: rgb(var(--bg-surface-2));
+  border: 1px solid rgb(var(--border-subtle));
+}
+
+.btn-emerald {
+  background-color: rgb(var(--action-emerald-solid));
+  color: rgb(var(--action-emerald-fg));
+  font-weight: 800;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.btn-emerald:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.btn-indigo {
+  background-color: rgb(var(--brand-indigo-solid));
+  color: rgb(var(--brand-indigo-fg));
+  font-weight: 800;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+
+.btn-indigo:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.input-field {
+  background-color: rgb(var(--bg-surface-2));
+  border: 1px solid rgb(var(--border-subtle));
+  color: rgb(var(--text-primary));
+  transition: border-color 0.15s ease;
+}
+
+.input-field::placeholder {
+  color: rgb(var(--text-muted));
+}
+
+.input-field:focus {
+  outline: none;
+  border-color: rgb(var(--brand-indigo));
+}
+
+.print-only {
+  display: none;
 }
 
 @media print {
+  html,
   body {
     background: #ffffff !important;
-    color: #000000 !important;
+    background-image: none !important;
+    color: #111827 !important;
   }
   .no-print {
     display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .voucher-print-grid {
+    display: grid !important;
+    grid-template-columns: repeat(2, 1fr) !important;
+    gap: 12px !important;
+  }
+  .voucher-card {
+    break-inside: avoid;
+    border: 1.5px dashed #374151 !important;
+    background: #ffffff !important;
+    color: #111827 !important;
+    padding: 14px !important;
+    border-radius: 10px !important;
   }
 }

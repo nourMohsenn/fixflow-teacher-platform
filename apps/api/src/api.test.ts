@@ -246,4 +246,52 @@ describe('FixFlow Teacher Platform API', () => {
     expect(parentDash.body.student.studentCode).toBe('STU-1001');
     expect(parentDash.body.whatsappReportUrl).toMatch(/^https:\/\/wa\.me\/201022222222\?text=/);
   });
+
+  it('rejects malformed UUIDs, bad JSON, invalid payment phones/cards, and does not truncate attendance', async () => {
+    const studentToken = await demoLogin('student');
+    const teacherToken = await demoLogin('teacher');
+
+    // Invalid UUIDs return 400 instead of 500
+    const badCourse = await request(app)
+      .get('/api/student/courses/not-a-uuid')
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(badCourse.status).toBe(400);
+
+    const badExam = await request(app)
+      .get('/api/student/exams/not-a-uuid')
+      .set('Authorization', `Bearer ${studentToken}`);
+    expect(badExam.status).toBe(400);
+
+    // Malformed JSON returns 400 instead of 500
+    const badJson = await request(app)
+      .post('/api/auth/login')
+      .set('Content-Type', 'application/json')
+      .send('{broken-json');
+    expect(badJson.status).toBe(400);
+
+    // Payment modal validation rejects empty/invalid cardLast4 & walletPhone
+    const dash = await request(app)
+      .get('/api/student/dashboard')
+      .set('Authorization', `Bearer ${studentToken}`);
+    const anyCourseId = dash.body.courses[0].id as string;
+
+    const badCard = await request(app)
+      .post('/api/student/payments/mock')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ courseId: anyCourseId, method: 'card', cardLast4: '12' });
+    expect(badCard.status).toBe(400);
+
+    const badWallet = await request(app)
+      .post('/api/student/payments/mock')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .send({ courseId: anyCourseId, method: 'vodafone_cash', walletPhone: 'abc' });
+    expect(badWallet.status).toBe(400);
+
+    // Teacher attendance returns ALL seeded records (not truncated at 60)
+    const att = await request(app)
+      .get('/api/teacher/attendance')
+      .set('Authorization', `Bearer ${teacherToken}`);
+    expect(att.status).toBe(200);
+    expect(att.body.records.length).toBeGreaterThan(60);
+  });
 });

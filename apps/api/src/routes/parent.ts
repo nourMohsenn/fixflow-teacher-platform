@@ -140,7 +140,7 @@ export function createParentRouter(db: DatabaseInstance, providers: AppProviders
       ).length;
       const totalSessions = attendanceHistory.length;
       const attendanceRatePct =
-        totalSessions > 0 ? Math.round((presentSessions / totalSessions) * 100) : 100;
+        totalSessions > 0 ? Math.round((presentSessions / totalSessions) * 100) : 0;
 
       const latestExam = examAttemptDtos[0];
       const report = providers.whatsapp.buildParentReport({

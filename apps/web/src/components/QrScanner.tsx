@@ -1,18 +1,19 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Camera, CameraOff, Keyboard, QrCode } from 'lucide-react';
+import { Camera, CameraOff, CheckCircle2, Keyboard, QrCode } from 'lucide-react';
 
 interface QrScannerProps {
   onScanCode: (code: string, method: 'qr' | 'manual') => Promise<void>;
   disabled?: boolean;
+  lastCheckedIn?: { studentName: string; studentCode: string | null; updated?: boolean } | null;
 }
 
 interface BarcodeDetectorLike {
   detect: (source: HTMLVideoElement) => Promise<Array<{ rawValue?: string }>>;
 }
 
-export function QrScanner({ onScanCode, disabled }: QrScannerProps) {
+export function QrScanner({ onScanCode, disabled, lastCheckedIn }: QrScannerProps) {
   const [manualCode, setManualCode] = useState('STU-1001');
   const [cameraActive, setCameraActive] = useState(false);
   const [cameraMsg, setCameraMsg] = useState<string | null>(null);
@@ -20,6 +21,12 @@ export function QrScanner({ onScanCode, disabled }: QrScannerProps) {
   const streamRef = useRef<MediaStream | null>(null);
   const loopRef = useRef<number | null>(null);
   const lastScannedRef = useRef<string>('');
+  const mountedRef = useRef(true);
+  const onScanCodeRef = useRef(onScanCode);
+
+  useEffect(() => {
+    onScanCodeRef.current = onScanCode;
+  }, [onScanCode]);
 
   function stopCamera() {
     if (loopRef.current) {
@@ -30,11 +37,17 @@ export function QrScanner({ onScanCode, disabled }: QrScannerProps) {
       streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
-    setCameraActive(false);
+    if (mountedRef.current) {
+      setCameraActive(false);
+    }
   }
 
   useEffect(() => {
-    return () => stopCamera();
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      stopCamera();
+    };
   }, []);
 
   async function startCamera() {
@@ -48,11 +61,18 @@ export function QrScanner({ onScanCode, disabled }: QrScannerProps) {
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: 'environment' },
       });
+
+      // Guard against component unmount while getUserMedia prompt was pending
+      if (!mountedRef.current) {
+        stream.getTracks().forEach((t) => t.stop());
+        return;
+      }
+
       streamRef.current = stream;
       setCameraActive(true);
 
-      setTimeout(() => {
-        if (videoRef.current) {
+      window.setTimeout(() => {
+        if (mountedRef.current && videoRef.current) {
           videoRef.current.srcObject = stream;
           void videoRef.current.play();
         }
@@ -73,14 +93,14 @@ export function QrScanner({ onScanCode, disabled }: QrScannerProps) {
 
       const detector = new DetectorCtor({ formats: ['qr_code'] });
       loopRef.current = window.setInterval(async () => {
-        if (!videoRef.current || videoRef.current.readyState < 2) return;
+        if (!mountedRef.current || !videoRef.current || videoRef.current.readyState < 2) return;
         try {
           const hits = await detector.detect(videoRef.current);
           const code = hits[0]?.rawValue?.trim().toUpperCase();
           if (code && code !== lastScannedRef.current) {
             lastScannedRef.current = code;
-            await onScanCode(code, 'qr');
-            setTimeout(() => {
+            await onScanCodeRef.current(code, 'qr');
+            window.setTimeout(() => {
               lastScannedRef.current = '';
             }, 2500);
           }
@@ -89,7 +109,9 @@ export function QrScanner({ onScanCode, disabled }: QrScannerProps) {
         }
       }, 500);
     } catch {
-      setCameraMsg('لم يتم السماح بتشغيل الكاميرا أو لا توجد كاميرا متصلة — استخدم الإدخال اليدوي.');
+      if (mountedRef.current) {
+        setCameraMsg('لم يتم السماح بتشغيل الكاميرا أو لا توجد كاميرا متصلة — استخدم الإدخال اليدوي.');
+      }
       stopCamera();
     }
   }
@@ -98,23 +120,23 @@ export function QrScanner({ onScanCode, disabled }: QrScannerProps) {
     e.preventDefault();
     const cleaned = manualCode.trim().toUpperCase();
     if (!cleaned) return;
-    await onScanCode(cleaned, 'manual');
+    await onScanCodeRef.current(cleaned, 'manual');
   }
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-sm font-bold text-white">
-          <QrCode className="h-4 w-4 text-cyan-400" />
-          مسح كارت QR للطالب أو تسجيل يدوي
+        <div className="flex items-center gap-2 text-sm font-bold text-ink-primary">
+          <QrCode className="h-4 w-4 text-indigoBrand" />
+          بوابة مسح QR السريعة (وضع المساعد)
         </div>
         <button
           type="button"
           onClick={() => (cameraActive ? stopCamera() : void startCamera())}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+          className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition ${
             cameraActive
-              ? 'border border-rose-500/40 bg-rose-500/15 text-rose-300'
-              : 'border border-cyan-400/40 bg-cyan-400/10 text-cyan-300 hover:bg-cyan-400/20'
+              ? 'border-dangerSoft/40 bg-dangerSoft-soft text-dangerSoft'
+              : 'border-indigoBrand/40 bg-indigoBrand-soft text-indigoBrand hover:opacity-85'
           }`}
         >
           {cameraActive ? (
@@ -131,46 +153,65 @@ export function QrScanner({ onScanCode, disabled }: QrScannerProps) {
         </button>
       </div>
 
+      {lastCheckedIn ? (
+        <div className="rounded-2xl border border-emeraldAction/50 bg-emeraldAction-soft p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-emeraldAction">
+              <CheckCircle2 className="h-4 w-4" />
+              {lastCheckedIn.updated ? 'تم تحديث الحضور — مسجّل مسبقاً' : 'مسموح بدخول القاعة ✓'}
+            </span>
+            <span className="font-mono text-xs font-bold text-ink-primary" dir="ltr">
+              {lastCheckedIn.studentCode}
+            </span>
+          </div>
+          <p className="mt-1 text-sm font-extrabold text-ink-primary">
+            {lastCheckedIn.studentName}
+          </p>
+        </div>
+      ) : null}
+
       {cameraActive ? (
-        <div className="overflow-hidden rounded-xl border border-cyan-500/40 bg-black">
-          <video ref={videoRef} muted playsInline className="h-56 w-full object-cover" />
+        <div className="overflow-hidden rounded-xl border border-indigoBrand/40 bg-black">
+          <video ref={videoRef} muted playsInline className="h-52 w-full object-cover" />
         </div>
       ) : null}
 
       {cameraMsg ? (
-        <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-200">
+        <p className="rounded-xl border border-goldPrestige/35 bg-goldPrestige-soft px-3 py-2 text-xs font-semibold text-goldPrestige">
           {cameraMsg}
         </p>
       ) : null}
 
-      <form onSubmit={(e) => void handleManualSubmit(e)} className="flex flex-wrap gap-2">
-        <div className="relative flex-1">
-          <Keyboard className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      <form onSubmit={(e) => void handleManualSubmit(e)} className="flex flex-col gap-2 sm:flex-row">
+        <div className="relative min-w-0 flex-1">
+          <Keyboard className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
           <input
             type="text"
             value={manualCode}
             onChange={(e) => setManualCode(e.target.value)}
             placeholder="أدخل كود الطالب مثل STU-1001"
-            className="w-full rounded-xl border border-slate-700 bg-navy-950 py-2.5 pl-3 pr-10 font-mono text-sm text-white placeholder:font-sans placeholder:text-slate-500 focus:border-cyan-400 focus:outline-none"
+            dir="ltr"
+            className="input-field min-h-[44px] w-full rounded-xl py-2.5 pl-3 pr-10 text-right font-mono text-sm"
           />
         </div>
         <button
           type="submit"
           disabled={disabled}
-          className="rounded-xl bg-gradient-to-l from-cyan-400 to-blue-500 px-5 py-2.5 text-sm font-extrabold text-slate-950 transition hover:opacity-95 disabled:opacity-50"
+          className="btn-emerald min-h-[44px] rounded-xl px-5 py-2.5 text-sm disabled:opacity-50"
         >
           تسجيل حضور
         </button>
       </form>
 
-      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-ink-secondary">
         <span>تجربة سريعة:</span>
         {['STU-1001', 'STU-1002', 'STU-1003', 'STU-1004'].map((code) => (
           <button
             key={code}
             type="button"
             onClick={() => setManualCode(code)}
-            className="rounded-lg border border-slate-700 bg-navy-900 px-2.5 py-1 font-mono text-cyan-300 transition hover:border-cyan-400"
+            dir="ltr"
+            className="surface-subtle rounded-lg px-2.5 py-1 font-mono text-xs font-bold text-indigoBrand transition hover:border-indigoBrand"
           >
             {code}
           </button>
