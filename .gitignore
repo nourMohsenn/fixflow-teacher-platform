@@ -3,8 +3,10 @@
 .env
 .env.local
 .next/
+.vercel/
 dist/
 *.log
+*.tsbuildinfo
 .turbo/
 coverage/
 data/

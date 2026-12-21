@@ -1,5 +1,6 @@
 {
   "name": "fixflow-teacher-platform",
+  "description": "White-label, multi-tenant Arabic-first (RTL) EdTech SaaS platform for teachers and educational centers — Next.js 15, Express, TypeScript, Drizzle ORM, PostgreSQL.",
   "private": true,
   "version": "1.0.0",
   "workspaces": [
