@@ -1,5 +1,7 @@
 # FixFlow Teacher Platform — منصتك التعليمية.. باسمك
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-fixflow--teacher--platform.vercel.app-059669?style=for-the-badge&logo=vercel&logoColor=white)](https://fixflow-teacher-platform.vercel.app)
+
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.8-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Next.js 15](https://img.shields.io/badge/Next.js-15_App_Router-000000?logo=next.js&logoColor=white)](https://nextjs.org/)
 [![Express](https://img.shields.io/badge/Express-REST_API-000000?logo=express&logoColor=white)](https://expressjs.com/)
@@ -7,6 +9,10 @@
 [![Arabic RTL](https://img.shields.io/badge/UI-Arabic_First_RTL-059669)](#dual-mode-eye-safe-design-system)
 
 A **white-label, multi-tenant, Arabic-first (RTL) EdTech SaaS platform** built by **FixFlow Tech** for Egyptian secondary teachers (*Thanaweya Amma*) and educational centers (*السناتر*). Every teacher gets their own branded academy, watermarked video classroom, timed tablet exams, printable A4 scratch-card activation codes, QR center attendance scanner, Egyptian payment flows, and automated parent WhatsApp progress reports.
+
+> **Try the Live Interactive Demo:** **[https://fixflow-teacher-platform.vercel.app](https://fixflow-teacher-platform.vercel.app)**
+>
+> Direct portals: [Landing & Demo Launcher](https://fixflow-teacher-platform.vercel.app/) · [Teacher Storefront (`/t/ahmed-samir`)](https://fixflow-teacher-platform.vercel.app/t/ahmed-samir) · [Student Classroom (`/student`)](https://fixflow-teacher-platform.vercel.app/student) · [Teacher Dashboard (`/teacher`)](https://fixflow-teacher-platform.vercel.app/teacher) · [Parent Portal (`/parent`)](https://fixflow-teacher-platform.vercel.app/parent)
 
 ---
 
